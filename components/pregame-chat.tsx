@@ -61,12 +61,18 @@ export const PregameChat: React.FC<PregameChatProps> = ({ onFinalize }) => {
 
   const generateScore = async () => {
     setIsAnalyzing(true);
+    setScorePreview(null);
     try {
       const fullConversation = messages.map(m => `${m.role.toUpperCase()}: ${m.content}`).join('\n');
       const score = await conductSymphony(fullConversation);
       setScorePreview(score);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Analysis error:", error);
+      const errorMessage = error.response ? (await error.response.json()).detail : error.message;
+      setMessages(prev => [...prev, { 
+        role: 'assistant', 
+        content: `I encountered an error during my analysis: ${errorMessage}. Please check the system logs for more details.` 
+      }]);
     } finally {
       setIsAnalyzing(false);
     }

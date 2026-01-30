@@ -1,25 +1,55 @@
 import React, { useState, useEffect } from 'react';
 import { AgentConfig, AgentSection } from '../types';
-import { AVAILABLE_MODELS } from '../constants';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
 import { Badge } from './ui/badge';
 import { Edit2, Save, RefreshCw, Cpu, RotateCcw, Download, Upload } from 'lucide-react';
+
+interface ModelEntry {
+  id: string;
+  name: string;
+  provider: string;
+  explanation: string;
+  strengths: string;
+  weaknesses: string;
+}
+
+interface ModelCatalogue {
+  huggingface: ModelEntry[];
+  google: ModelEntry[];
+}
 
 interface AgentConfigPanelProps {
   agents: AgentConfig[];
   onUpdateAgents: (agents: AgentConfig[]) => void;
 }
 
-const SECTION_ORDER = [AgentSection.STRINGS, AgentSection.WINDS, AgentSection.BRASS];
+const SECTION_ORDER = [AgentSection.STRINGS, AgentSection.WINDS, AgentSection.BRASS, AgentSection.PERCUSSION];
 
 export const AgentConfigPanel: React.FC<AgentConfigPanelProps> = ({ agents, onUpdateAgents }) => {
   const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
+  const [modelCatalogue, setModelCatalogue] = useState<ModelCatalogue | null>(null);
   
   // Edit Modal State
   const [editModel, setEditModel] = useState<string>('');
   const [editPrompt, setEditPrompt] = useState<string>('');
   const [isRerolling, setIsRerolling] = useState(false);
+
+  useEffect(() => {
+    const fetchCatalogue = async () => {
+      try {
+        const response = await fetch('http://localhost:8000/api/models/catalogue');
+        if (!response.ok) {
+          throw new Error('Failed to fetch model catalogue');
+        }
+        const data: ModelCatalogue = await response.json();
+        setModelCatalogue(data);
+      } catch (error) {
+        console.error("Failed to fetch model catalogue:", error);
+      }
+    };
+    fetchCatalogue();
+  }, []);
 
   // Initialize edit state when modal opens
   useEffect(() => {
@@ -64,59 +94,26 @@ export const AgentConfigPanel: React.FC<AgentConfigPanelProps> = ({ agents, onUp
       }
     } catch (e) {
       console.error("Reroll failed", e);
-      // Optional: Show toast error
     } finally {
       setIsRerolling(false);
     }
   };
-
-  const savePreset = () => {
-    localStorage.setItem('aethelred_agent_preset', JSON.stringify(agents));
-    alert("Configuration saved as 'Default Preset'");
-  };
-
-  const loadPreset = () => {
-    const saved = localStorage.getItem('aethelred_agent_preset');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        onUpdateAgents(parsed);
-      } catch (e) {
-        console.error("Failed to load preset", e);
-      }
-    } else {
-      alert("No preset found.");
-    }
-  };
-
+  
   const getSectionColor = (section: AgentSection) => {
     switch (section) {
       case AgentSection.STRINGS: return "text-blue-400 border-blue-500/30";
       case AgentSection.WINDS: return "text-purple-400 border-purple-500/30";
       case AgentSection.BRASS: return "text-amber-400 border-amber-500/30";
+      case AgentSection.PERCUSSION: return "text-emerald-400 border-emerald-500/30";
       default: return "text-zinc-400 border-zinc-700";
     }
   };
 
   return (
     <div className="flex flex-col h-full bg-zinc-950/50">
-      {/* Toolbar */}
-      <div className="p-2 border-b border-zinc-800 flex justify-between items-center bg-zinc-900/50">
-        <span className="text-xs font-mono uppercase text-zinc-500 pl-2">Orchestra Configuration</span>
-        <div className="flex gap-1">
-          <Button variant="ghost" size="sm" onClick={savePreset} title="Save Preset" className="h-7 w-7 p-0">
-            <Download size={14} />
-          </Button>
-          <Button variant="ghost" size="sm" onClick={loadPreset} title="Load Preset" className="h-7 w-7 p-0">
-            <Upload size={14} />
-          </Button>
-        </div>
-      </div>
-
-      {/* List */}
       <div className="flex-1 overflow-y-auto p-4 space-y-6">
         {SECTION_ORDER.map(section => {
-          const sectionAgents = agents.filter(a => a.section === section);
+          const sectionAgents = agents.filter(a => a.section === section && a.isActive);
           if (sectionAgents.length === 0) return null;
 
           return (
@@ -159,22 +156,17 @@ export const AgentConfigPanel: React.FC<AgentConfigPanelProps> = ({ agents, onUp
         })}
       </div>
 
-      {/* Edit Modal Overlay */}
       {editingAgentId && (
         <div className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
           <div className="w-full max-w-md bg-zinc-900 border border-zinc-700 rounded-lg shadow-2xl flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
-            
             <div className="p-4 border-b border-zinc-800 flex justify-between items-center">
               <h3 className="font-mono text-sm font-bold text-zinc-200 uppercase">
                 Edit Agent: {agents.find(a => a.id === editingAgentId)?.role}
               </h3>
-              <Button variant="ghost" size="sm" onClick={() => setEditingAgentId(null)} className="h-6 w-6 p-0">
-                X
-              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setEditingAgentId(null)} className="h-6 w-6 p-0">X</Button>
             </div>
 
             <div className="p-4 space-y-4 flex-1 overflow-y-auto">
-              {/* Model Select */}
               <div className="space-y-1.5">
                 <label className="text-xs text-zinc-500 uppercase font-mono">Assigned Model</label>
                 <select 
@@ -182,20 +174,34 @@ export const AgentConfigPanel: React.FC<AgentConfigPanelProps> = ({ agents, onUp
                   value={editModel}
                   onChange={(e) => setEditModel(e.target.value)}
                 >
-                  {AVAILABLE_MODELS.map(m => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
+                  {modelCatalogue ? (
+                    <>
+                      <optgroup label="Hugging Face">
+                        {modelCatalogue.huggingface.map(m => (
+                          <option key={m.id} value={m.id} title={`${m.explanation}\n\nStrengths: ${m.strengths}\nWeaknesses: ${m.weaknesses}`}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Google (Future)">
+                        {modelCatalogue.google.map(m => (
+                          <option key={m.id} value={m.id} title={`${m.explanation}\n\nStrengths: ${m.strengths}\nWeaknesses: ${m.weaknesses}`}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </>
+                  ) : (
+                    <option disabled>Loading models...</option>
+                  )}
                 </select>
               </div>
 
-              {/* System Prompt */}
               <div className="space-y-1.5">
                 <div className="flex justify-between items-center">
                    <label className="text-xs text-zinc-500 uppercase font-mono">System Prompt</label>
                    <Button 
-                    variant="outline" 
-                    size="sm" 
-                    onClick={handleReroll}
+                    variant="outline" size="sm" onClick={handleReroll}
                     disabled={isRerolling}
                     className="h-6 text-[10px] border-zinc-700 hover:bg-zinc-800 text-zinc-300 gap-1"
                    >
@@ -218,7 +224,6 @@ export const AgentConfigPanel: React.FC<AgentConfigPanelProps> = ({ agents, onUp
                 <Save size={14} /> Save Changes
               </Button>
             </div>
-
           </div>
         </div>
       )}

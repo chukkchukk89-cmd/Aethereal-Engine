@@ -62,33 +62,6 @@ class LLMGateway:
             return []
         return [m.strip() for m in model_str.split(',') if m.strip()]
 
-    async def _attempt_gemini(self, system: str, prompt: str, model_name: str, max_new_tokens: int, temperature: float) -> str:
-        if not self.gemini_client:
-            raise ValueError("Gemini client not initialized.")
-        
-        try:
-            config = {
-                "system_instruction": system,
-                "generation_config": {
-                    "max_output_tokens": max_new_tokens,
-                    "temperature": temperature
-                }
-            }
-            # Run in executor since it's a synchronous call usually
-            loop = asyncio.get_running_loop()
-            response = await loop.run_in_executor(
-                None, 
-                lambda: self.gemini_client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=config
-                )
-            )
-            return response.text.strip()
-        except Exception as e:
-            logger.error(f"Gemini {model_name} failed: {e}")
-            raise
-
     async def generate(self, system_instruction: str, prompt: str, preferred_model_persona: Optional[str] = None, max_new_tokens: int = 512, temperature: float = 0.3, session_id: Optional[str] = None) -> str:
         """
         The Universal Generation Endpoint.
@@ -119,13 +92,30 @@ class LLMGateway:
 
                     if model_name.startswith("gemini"):
                         if self.gemini_client:
-                            result = await self._attempt_gemini(system_instruction, prompt, model_name, max_new_tokens, temperature)
+                            # Direct call to gemini client
+                            config = {
+                                "system_instruction": system_instruction,
+                                "generation_config": {
+                                    "max_output_tokens": max_new_tokens,
+                                    "temperature": temperature
+                                }
+                            }
+                            loop = asyncio.get_running_loop()
+                            response = await loop.run_in_executor(
+                                None, 
+                                lambda: self.gemini_client.models.generate_content(
+                                    model=model_name,
+                                    contents=prompt,
+                                    config=config
+                                )
+                            )
+                            result = response.text.strip()
                         else:
                             logger.warning("Gemini model requested but no client initialized.")
-                    elif self.hf_client:
+                    elif self.hf_client: # Only attempt HF if client is initialized
                         result = await self._attempt_huggingface_model(model_name, system_instruction, prompt, max_new_tokens, temperature)
                     else:
-                        logger.warning(f"No provider available for model: {model_name}")
+                        logger.warning(f"No client available for model: {model_name}")
                     
                     if result: 
                         logger.success(f"Success with {model_name}")
@@ -134,7 +124,7 @@ class LLMGateway:
                     logger.warning(f"LLM {model_name} Failed: {e}")
             
             if not result:
-                result = "System Note: All cognitive nodes offline. Please check Ollama instance or Hugging Face API token."
+                result = "System Note: All cognitive nodes offline. Please check API tokens and local model instances if applicable."
                 
         finally:
             if session_id:
@@ -148,24 +138,24 @@ class LLMGateway:
         """
         chain = []
         
-        # 1. Hugging Face Models (Highest Priority based on user request)
+        # 1. Add the persona-specific model if it exists
+        if persona:
+            chain.append(persona)
+
+        # 2. Add default Hugging Face models as fallbacks
         if self.hf_client:
-            # We add specific models defined in conductor.py or generic ones
             chain.extend([
-                "mistralai/Mistral-7B-Instruct-v0.3",
+                "mistralai/Mixtral-8x7B-Instruct-v0.1",
                 "HuggingFaceH4/zephyr-7b-beta",
-                "mistralai/Mixtral-8x7B-Instruct-v0.1"
+                "mistralai/Mistral-7B-Instruct-v0.3",
             ])
 
-        # 2. Gemini Fallback
+        # 3. Add Gemini as a final fallback
         if self.gemini_client:
             chain.append("gemini-2.0-flash-exp")
 
-
-            
-        return chain
-
-    # Removed _attempt_gemini method
+        # Remove duplicates while preserving order
+        return list(dict.fromkeys(chain))
 
     async def _attempt_huggingface_model(self, model: str, system: str, prompt: str, max_new_tokens: int, temperature: float) -> str:
         if not self.hf_client:
@@ -175,7 +165,7 @@ class LLMGateway:
         # Basic token check for HF models (approximate)
         # Assuming 1 token ~ 4 characters for a rough estimate
         max_prompt_length = 2000 # A conservative estimate for many HF models
-        truncated_prompt = self._truncate_prompt(full_prompt, max_prompt_length)
+        truncated_prompt = self._truncate_prompt(full_prompt, max_length)
         
         loop = asyncio.get_running_loop()
         def _call():
@@ -200,7 +190,6 @@ class LLMGateway:
             logger.warning(f"Prompt truncated from {len(prompt)} to {max_length} characters.")
             return prompt[:max_length]
         return prompt
-
 
 
 gateway = LLMGateway()

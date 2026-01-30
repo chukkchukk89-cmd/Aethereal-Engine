@@ -80,14 +80,4 @@ export const DEFAULT_AGENTS: AgentConfig[] = [
   },
 ];
 
-export const AVAILABLE_MODELS = [
-  "mistralai/Mistral-7B-Instruct-v0.3",
-  "microsoft/Phi-3-mini-4k-instruct",
-  "google/gemma-1.1-7b-it",
-  "HuggingFaceH4/zephyr-7b-beta",
-  "NousResearch/Hermes-2-Pro-Llama-3-8B",
-  "mistralai/Mixtral-8x7B-Instruct-v0.1",
-  "gemini-2.0-flash-exp"
-];
-
 export const INITIAL_GREETING = "I am the Conductor. Describe your intent, and I will score the symphony.";

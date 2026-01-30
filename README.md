@@ -9,12 +9,12 @@ A multi-agent symphony for cognitive synthesis, deployed as a monolithic contain
 
 ### Prerequisites
 - Docker & Docker Compose
-- API Keys for Gemini (Required), Anthropic/Perplexity (Optional, defaults to mock/fallback)
+- API Key for Hugging Face (Required), Gemini/Anthropic (Optional, for future development)
 
 ### 1. Configure Environment
 Create a `.env` file in the root directory:
 ```bash
-GEMINI_API_KEY=your_key_here
+HUGGINGFACE_API_TOKEN=your_hf_token_here
 ```
 
 ### 2. Run with Docker Compose
@@ -30,12 +30,12 @@ Access the Glass Box Interface at `http://localhost:7860`.
 ### Hugging Face Spaces (Free)
 1. Create a new Space (Select **Docker** as the SDK).
 2. Upload the entire project structure.
-3. In the Space **Settings**, add your `GEMINI_API_KEY` to the **Variables** (Secrets) section.
+3. In the Space **Settings**, add your `HUGGINGFACE_API_TOKEN` to the **Variables** (Secrets) section.
 4. The Dockerfile will automatically build the frontend and serve it via Python.
 
 ### Railway / Render
 1. Connect your GitHub repository.
-2. Add the `GEMINI_API_KEY` environment variable.
+2. Add the `HUGGINGFACE_API_TOKEN` environment variable.
 3. The platform will detect the `Dockerfile` and build.
 
 ---

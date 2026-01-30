@@ -31,7 +31,7 @@ This is the first distinct algorithmic decision point.
     *   **Weights:** Influence multipliers for specific agents (e.g., `{"Clarinet": 1.5}`).
 3.  **Neural Profiling:** The system iterates through the requested roles and assigns a **Model ID** based on the `NEURAL_PROFILES` map.
     *   *Logic Roles* get `Mistral` or `Phi-3`.
-    *   *Creative Roles* get `Gemini-Flash` or `Zephyr`.
+    *   *Creative Roles* get `Zephyr` or other capable open models.
     *   *Safety Roles* get `Hermes-Pro`.
 
 ---
@@ -46,7 +46,7 @@ Once the "Score" is approved, the **LangGraph** engine spins up. This is a Direc
 *   **Node B (Cello - The Fact Checker):**
     *   *Step 1 (RAG):* Queries `Librarian` (ChromaDB) for user-uploaded PDFs/Docs.
     *   *Step 2 (Audit):* Uses the retrieved context to verify the feasibility of the request via `LLMGateway`.
-*   **Convergence (Consensus):** The results of A and B are fed into a **Synthesizer Node**. This node uses a high-context model (Gemini) to produce a `SwarmConsensusReport` (JSON), identifying "Agreed Facts" vs. "Friction Points."
+*   **Convergence (Consensus):** The results of A and B are fed into a **Synthesizer Node**. This node uses a high-context model (e.g. from Hugging Face) to produce a `SwarmConsensusReport` (JSON), identifying "Agreed Facts" vs. "Friction Points."
 
 ### 2.2 The Collider (The Dialectic)
 *   **Trigger:** The "Friction Point" from the Swarm Report becomes the seed for the Collider.
@@ -67,10 +67,10 @@ Once the "Score" is approved, the **LangGraph** engine spins up. This is a Direc
 Every single cognitive request passes through this "Fortress." It does not blindly call an API.
 **The Algorithm:**
 1.  **Circuit Breaker Check:** Have we exceeded 60 requests/minute? If yes, block immediately.
-2.  **Primary Attempt:** Try the preferred model (e.g., `gemini-2.0-flash-exp`).
+2.  **Primary Attempt:** Try the preferred model via the HuggingFace Inference API.
     *   *Success?* Return text.
     *   *Failure?* Log warning, wait 0.5s.
-3.  **Secondary Attempt:** Try HuggingFace Inference API.
+3.  **Secondary Attempt:** Try the preferred model via the Gemini API.
 4.  **Tertiary Attempt (The Bunker):** Try **Ollama (Local)**.
     *   *Logic:* It connects to `http://host.docker.internal:11434`. This ensures that even if the internet is severed, the engine works (provided the user has Ollama running).
 
@@ -93,7 +93,7 @@ Every single cognitive request passes through this "Fortress." It does not blind
     *   *Consequence:* If we scale to multiple Docker containers (e.g., behind a load balancer), a user might be connected to Container A, but the Agent is running on Container B. The user will see nothing.
     *   *Fix:* Redis Pub/Sub (Deferred to Phase 2).
 *   **Latency Accumulation:** The "Collider" and "Brass" graphs run agents in parallel, but the *stages* are sequential. A full symphony can take 30-60 seconds.
-*   **Context Window Bleeding:** While we use `gemini-2.0-flash-exp` (long context), the `Archivist` naively truncates history to the last 20 messages. Complex, multi-stage reasoning might lose the thread of the *original* user constraint if the debate goes on too long.
+*   **Context Window Bleeding:** While we use a large context model, the `Archivist` naively truncates history to the last 20 messages. Complex, multi-stage reasoning might lose the thread of the *original* user constraint if the debate goes on too long.
 
 ### 4.3 What is NOT Considered (Blind Spots)
 *   **Cost Management:** The engine assumes "Zero Cost" or "Flat Rate" (via local models or free tiers). It has no token-counting ledger or budget cap per session. A user could accidentally burn through a paid API key quota.

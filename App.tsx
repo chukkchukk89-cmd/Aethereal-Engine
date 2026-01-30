@@ -2,13 +2,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { AgentConfig, SymphonyScore, AppMode, AgentSection } from './types';
 import { DEFAULT_AGENTS } from './constants';
-import { AgentConfigPanel } from './components/agent-config';
 import { TerminalLog } from './components/TerminalLog';
 import { PregameChat } from './components/pregame-chat';
 import { ExecutionLog } from './components/execution-log';
 import { AgentGraph } from './components/agent-graph';
 import { PostExecutionStudio } from './components/post-execution-studio';
-import { InterDrive } from './components/InterDrive';
+import AgentManagementDrawer from './components/AgentManagementDrawer';
 
 // UI Components
 import { Button } from './components/ui/button';
@@ -23,7 +22,7 @@ import {
   Play, Pause, RotateCcw, MessageSquare, Terminal, 
   Upload, FileText, Settings, AlertTriangle, Network, 
   Cpu, FastForward, Loader2, CheckCircle2, XCircle,
-  LayoutDashboard, List, PlayCircle, Database
+  LayoutDashboard, List, PlayCircle, Database, Sparkles
 } from 'lucide-react';
 
 interface FileUploadState {
@@ -36,9 +35,8 @@ type MobileTab = 'CONSOLE' | 'STAGE' | 'DIRECTOR';
 
 export default function App() {
   const [mode, setMode] = useState<AppMode>('PREGAME');
-  const [showAgentConfig, setShowAgentConfig] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
-  const [showInterDrive, setShowInterDrive] = useState(false);
+  const [showAgentDrawer, setShowAgentDrawer] = useState(false);
   const [activeMobileTab, setActiveMobileTab] = useState<MobileTab>('CONSOLE');
   const [fileQueue, setFileQueue] = useState<FileUploadState[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -48,7 +46,7 @@ export default function App() {
     intent: "",
     entropy: 50,
     breadth: 50,
-    agents: DEFAULT_AGENTS,
+    agents: [],
     constraints: [],
     version: "0.0.0",
     timestamp: 0
@@ -63,12 +61,39 @@ export default function App() {
       setScore(prev => {
           const exists = prev.agents.some(a => a.id === agent.id);
           if (exists) {
-              return { ...prev, agents: prev.agents.filter(a => a.id !== agent.id) };
+            // Deactivate agent
+            return { ...prev, agents: prev.agents.map(a => a.id === agent.id ? { ...a, isActive: false } : a) };
           } else {
+            // Activate agent
+            const agentInList = prev.agents.find(a => a.id === agent.id);
+            if (agentInList) {
+              return { ...prev, agents: prev.agents.map(a => a.id === agent.id ? { ...a, isActive: true } : a) };
+            } else {
+              // Add and activate agent
               return { ...prev, agents: [...prev.agents, { ...agent, isActive: true }] };
+            }
           }
       });
   };
+
+    const handleCastAgents = async (intent: string) => {
+        try {
+            const response = await fetch('http://localhost:8000/api/cast-agents', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ intent: intent })
+            });
+            if (!response.ok) {
+                throw new Error('Failed to cast agents');
+            }
+            const castedAgents: AgentConfig[] = await response.json();
+            setScore(prev => ({ ...prev, agents: castedAgents }));
+        } catch (error) {
+            console.error("Failed to cast agents:", error);
+            // Fallback to default agents if casting fails
+            setScore(prev => ({ ...prev, agents: DEFAULT_AGENTS }));
+        }
+    };
 
   const intentConfidence = useMemo(() => {
     if (!score.intent || mode === 'PREGAME') return 0;
@@ -90,7 +115,7 @@ export default function App() {
         agents: newScore.agents.length > 0 ? newScore.agents as AgentConfig[] : DEFAULT_AGENTS
     });
     setMode('CONFIG');
-    setShowAgentConfig(true);
+    setShowAgentDrawer(true);
     if (window.innerWidth < 768) {
       setActiveMobileTab('STAGE');
     }
@@ -135,7 +160,7 @@ export default function App() {
 
   const handleReset = () => {
       setMode('PREGAME');
-      setScore({ title: "Untitled", intent: "", entropy: 50, breadth: 50, agents: DEFAULT_AGENTS, constraints: [], version: "0.0.0", timestamp: 0 });
+      setScore({ title: "Untitled", intent: "", entropy: 50, breadth: 50, agents: [], constraints: [], version: "0.0.0", timestamp: 0 });
       setFileQueue([]);
       setActiveMobileTab('CONSOLE');
   };
@@ -149,21 +174,24 @@ export default function App() {
         </div>
         <div className="flex items-center gap-4 text-xs font-mono text-zinc-500">
           <button 
-            onClick={() => setShowInterDrive(!showInterDrive)}
-            className={`flex items-center gap-2 px-3 py-1 rounded transition-colors ${showInterDrive ? 'bg-emerald-950/30 text-emerald-400' : 'hover:text-zinc-300'}`}
+            onClick={() => setShowAgentDrawer(!showAgentDrawer)}
+            className={`flex items-center gap-2 px-3 py-1 rounded transition-colors ${showAgentDrawer ? 'bg-emerald-950/30 text-emerald-400' : 'hover:text-zinc-300'}`}
           >
-            <Database size={14} /> <span>INTERDRIVE</span>
+            <Database size={14} /> <span>AGENT NEXUS</span>
           </button>
           <span className="border-l border-zinc-800 h-4"></span>
           <span>MODE: <span className="text-zinc-200 uppercase">{mode}</span></span>
         </div>
       </header>
 
-      <InterDrive 
-        isOpen={showInterDrive} 
-        onClose={() => setShowInterDrive(false)} 
-        activeAgents={score.agents} 
-        onToggleAgent={handleToggleAgent} 
+      <AgentManagementDrawer
+        isOpen={showAgentDrawer}
+        onClose={() => setShowAgentDrawer(false)}
+        activeAgents={score.agents.filter(a => a.isActive)}
+        onToggleAgent={handleToggleAgent}
+        onUpdateAgents={(updatedAgents) => setScore(prev => ({ ...prev, agents: updatedAgents }))}
+        onCastAgents={() => handleCastAgents(score.intent)}
+        intent={score.intent}
       />
 
       <div className="flex flex-1 overflow-hidden relative flex-col md:flex-row">
@@ -183,13 +211,16 @@ export default function App() {
                   <h3 className="font-mono text-xs font-bold uppercase text-zinc-400 flex items-center gap-2">
                     <Terminal size={14} /> The Console
                   </h3>
-                  <div className="flex gap-1">
-                    <button onClick={() => setShowAgentConfig(false)} className={`p-1.5 rounded ${!showAgentConfig ? 'text-emerald-400 bg-emerald-950/30' : 'text-zinc-600'}`}><MessageSquare size={14} /></button>
-                    <button onClick={() => setShowAgentConfig(true)} className={`p-1.5 rounded ${showAgentConfig ? 'text-emerald-400 bg-emerald-950/30' : 'text-zinc-600'}`}><Settings size={14} /></button>
-                  </div>
+                  <button
+                    onClick={() => setShowAgentDrawer(true)}
+                    className="flex items-center gap-2 text-sm text-purple-400"
+                  >
+                    <Sparkles size={16} />
+                    <span>Agent Casting</span>
+                  </button>
               </div>
               <div className="flex-1 overflow-hidden relative flex flex-col">
-                  {!showAgentConfig ? <PregameChat onFinalize={handleScoreFinalized} /> : <AgentConfigPanel agents={score.agents} onUpdateAgents={(a) => setScore(prev => ({...prev, agents: a}))} />}
+                  <PregameChat onFinalize={handleScoreFinalized} />
               </div>
               <div className="p-4 border-t border-zinc-800 bg-zinc-900/10 flex flex-col gap-3">
                   <div onClick={() => fileInputRef.current?.click()} className="flex items-center justify-center w-full h-12 border border-dashed border-zinc-700 rounded hover:bg-zinc-800/50 cursor-pointer relative group">

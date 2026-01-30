@@ -1,0 +1,27 @@
+project_metadata:
+  name: "aethelred-engine"
+  version: "1.0.0"
+  architect_level: "Principal (God-Mode Enabled)"
+
+operational_constraints:
+  autonomy_level: L4  # High autonomy, final sign-off required
+  entropy_threshold: 0.7
+  memory_strategy: "RFM-Hierarchical"
+  verification_layer: "SemGuard-Active"
+
+workspace_hierarchy:
+  core_logic: "./python_backend"
+  ai_skills_library: "./.aegis/skills"
+  memory_archives: "./.aegis/memory"
+  audit_logs: "./.aegis/logs/satd.md"
+
+tool_definitions:
+  debugger: "bin/god_debug.sh"
+  memory_manager: "bin/rfm_manager.py"
+  circuit_breaker: "bin/entropy_monitor.py"
+
+sub_agents:
+  - role: "Security_Auditor"
+    focus: "OWASP/Race-Conditions"
+  - role: "Efficiency_Optimizer"
+    focus: "Big-O/Memory-Leaks"

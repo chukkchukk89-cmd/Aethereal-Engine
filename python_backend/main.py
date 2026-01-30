@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from loguru import logger
 import logging
 from typing import Optional, Any, Dict, List
+from core.model_catalogue import MODEL_CATALOGUE
 
 # Import Core Logic
 from core.schemas import UserIntent, SymphonyScore, AgentMessage, SwarmConsensusReport, SynthesisHypothesis, ChallengeLog, ScopingRequest, RerollPromptRequest, AgentConfig
@@ -73,6 +74,14 @@ class RefineRequest(BaseModel):
 @app.get("/api/health")
 async def health_check():
     return {"status": "online", "service": "Aethelred Engine"}
+
+@app.get("/api/models/catalogue")
+async def get_model_catalogue():
+    return MODEL_CATALOGUE
+
+@app.get("/api/models/catalogue")
+async def get_model_catalogue():
+    return MODEL_CATALOGUE
 
 # --- STREAMING ENDPOINTS ---
 
@@ -256,17 +265,17 @@ if __name__ == "__main__":
         
         current_interdrive = archivist.get_interdrive_agents()
         if not current_interdrive:
-            logger.info("Seeding InterDrive with Amplified Archetypes...")
+            logger.info("Seeding InterDrive with Amplified Archetypes using Hugging Face defaults...")
+            default_hf_model = MODEL_CATALOGUE["huggingface"][0]["id"] # Get the first Hugging Face model
+
             for name, data in AGENT_DEFAULTS.items():
                 clean_id = f"def_{name.lower().replace(' ', '_').replace('(', '').replace(')', '')}"
-                profile_key = ROLE_PROFILE_MAP.get(name, "SYNTACTIC")
-                model = NEURAL_PROFILES[profile_key]["primary"]
-
+                
                 cfg = AgentConfig(
                     id=clean_id,
                     role=name,
                     section=data["section"],
-                    model=model,
+                    model=default_hf_model, # Use the default Hugging Face model
                     systemPrompt=data["prompt"],
                     isActive=True
                 )

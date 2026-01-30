@@ -12,20 +12,21 @@ from core.llm_gateway import gateway
 async def run_smoke_test():
     load_dotenv()
     
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = os.getenv("HUGGINGFACE_API_TOKEN")
     if not api_key:
-        print("❌ SKIPPING: GEMINI_API_KEY not found in env.")
+        print("❌ SKIPPING: HUGGINGFACE_API_TOKEN not found in env.")
         return
 
     print(f"🔥 Starting Smoke Test with API Key: {api_key[:5]}...")
     
     try:
-        # 1. Test Gateway directly (Conductor's tool)
-        print("--- Step 1: Testing LLM Gateway (Gemini Flash) ---")
+        # 1. Test Gateway directly
+        print("--- Step 1: Testing LLM Gateway (Hugging Face) ---")
         prompt = "In one short sentence, define 'Symphony'."
         response = await gateway.generate(
             system_instruction="You are a helpful assistant.", 
-            prompt=prompt
+            prompt=prompt,
+            preferred_model="HuggingFaceH4/zephyr-7b-beta"
         )
         
         print(f"✅ Gateway Response: {response.strip()}")
